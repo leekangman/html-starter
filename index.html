@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Factory Real-time Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; }
+        .glass-card { background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(10px); border-radius: 1rem; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+        .status-pulse { animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { transform: scale(0.95); opacity: 0.5; } 70% { transform: scale(1.1); opacity: 0; } 100% { transform: scale(0.95); opacity: 0; } }
+        .data-table-container::-webkit-scrollbar { width: 6px; }
+        .data-table-container::-webkit-scrollbar-thumb { background-color: #d1d5db; border-radius: 3px; }
+        .chart-container { position: relative; height: 200px; width: 100%; }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+    <div class="max-w-7xl mx-auto">
+        <!-- Header -->
+        <header class="flex flex-col md:flex-row justify-between items-center mb-8 gap-4">
+            <div>
+                <h1 class="text-3xl font-bold text-gray-800 flex items-center gap-2">
+                    <i class="fas fa-industry text-blue-600"></i> Smart Factory 실시간 대시보드
+                </h1>
+                <p class="text-gray-500">설비 데이터 기반 실시간 퍼포먼스 및 결함 분석</p>
+            </div>
+            <div class="flex items-center gap-4">
+                <div class="text-right">
+                    <p class="text-xs text-gray-400 uppercase font-bold">마지막 업데이트</p>
+                    <p id="last-update" class="text-sm font-semibold text-gray-700">-</p>
+                </div>
+                <button onclick="fetchData()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition flex items-center gap-2">
+                    <i class="fas fa-sync-alt" id="refresh-icon"></i> 새로고침
+                </button>
+            </div>
+        </header>
+
+        <!-- KPI Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <div class="glass-card p-6 border-l-4 border-blue-500">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-sm text-gray-500 font-medium">평균 변환 효율</p>
+                        <h3 id="avg-efficiency" class="text-2xl font-bold text-gray-800">- %</h3>
+                    </div>
+                    <div class="p-2 bg-blue-100 rounded-lg text-blue-600"><i class="fas fa-bolt"></i></div>
+                </div>
+            </div>
+            <div class="glass-card p-6 border-l-4 border-green-500">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-sm text-gray-500 font-medium">평균 출력 전력</p>
+                        <h3 id="avg-power" class="text-2xl font-bold text-gray-800">- W</h3>
+                    </div>
+                    <div class="p-2 bg-green-100 rounded-lg text-green-600"><i class="fas fa-plug"></i></div>
+                </div>
+            </div>
+            <div class="glass-card p-6 border-l-4 border-yellow-500">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-sm text-gray-500 font-medium">평균 결함 점수</p>
+                        <h3 id="avg-defect" class="text-2xl font-bold text-gray-800">-</h3>
+                    </div>
+                    <div class="p-2 bg-yellow-100 rounded-lg text-yellow-600"><i class="fas fa-exclamation-triangle"></i></div>
+                </div>
+            </div>
+            <div class="glass-card p-6 border-l-4 border-red-500">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-sm text-gray-500 font-medium">현재 결함 발생</p>
+                        <h3 id="defect-count" class="text-2xl font-bold text-red-600">- 건</h3>
+                    </div>
+                    <div class="p-2 bg-red-100 rounded-lg text-red-600 relative">
+                        <i class="fas fa-shield-alt"></i>
+                        <span id="defect-pulse" class="absolute top-0 right-0 h-2 w-2 bg-red-500 rounded-full status-pulse hidden"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Charts Section -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+            <div class="glass-card p-5">
+                <h3 class="text-md font-bold text-gray-700 mb-3 flex items-center gap-2">
+                    <i class="fas fa-thermometer-half text-blue-500"></i> 설비별 온도 분석 (°C)
+                </h3>
+                <div class="chart-container">
+                    <canvas id="tempChart"></canvas>
+                </div>
+            </div>
+            <div class="glass-card p-5">
+                <h3 class="text-md font-bold text-gray-700 mb-3 flex items-center gap-2">
+                    <i class="fas fa-chart-line text-green-500"></i> 시간별 출력 전력 추이 (W)
+                </h3>
+                <div class="chart-container">
+                    <canvas id="powerTrendChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Details Table -->
+        <div class="glass-card overflow-hidden">
+            <div class="p-6 border-b border-gray-100 flex justify-between items-center bg-white">
+                <h3 class="text-lg font-bold text-gray-800">실시간 상세 데이터 (최근 50건)</h3>
+                <span class="text-xs bg-gray-100 px-2 py-1 rounded text-gray-500">Auto-refresh every 30s</span>
+            </div>
+            <div class="data-table-container overflow-x-auto max-h-80">
+                <table class="w-full text-left border-collapse">
+                    <thead class="bg-gray-50 sticky top-0 z-10">
+                        <tr>
+                            <th class="px-6 py-3 text-xs font-bold text-gray-500 uppercase">Timestamp</th>
+                            <th class="px-6 py-3 text-xs font-bold text-gray-500 uppercase">Factory/Line</th>
+                            <th class="px-6 py-3 text-xs font-bold text-gray-500 uppercase">Eff %</th>
+                            <th class="px-6 py-3 text-xs font-bold text-gray-500 uppercase">Power (W)</th>
+                            <th class="px-6 py-3 text-xs font-bold text-gray-500 uppercase">Insulation</th>
+                            <th class="px-6 py-3 text-xs font-bold text-gray-500 uppercase">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="data-body" class="divide-y divide-gray-100 text-sm">
+                        <!-- Data rows injected here -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Error Modal -->
+    <div id="error-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
+        <div class="bg-white p-6 rounded-xl max-w-sm w-full mx-4">
+            <h2 class="text-xl font-bold text-red-600 mb-2">데이터 로드 실패</h2>
+            <p id="error-msg" class="text-gray-600 mb-4">구글 시트 데이터를 불러오는 중에 문제가 발생했습니다.</p>
+            <button onclick="document.getElementById('error-modal').classList.add('hidden')" class="w-full bg-gray-800 text-white py-2 rounded-lg">닫기</button>
+        </div>
+    </div>
+
+    <script>
+        const SHEET_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQEdwEt3mzFOQcd4J7Yk9rToAQG9I6mzx_gUulqaV351c24CCw7AT88ip0SL6XMQzU4wAP6pjQ8FVSQ/pub?output=csv';
+        let charts = {};
+
+        const chartOptions = {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'top',
+                    labels: { usePointStyle: true, boxWidth: 6, font: { size: 11 } }
+                }
+            },
+            scales: {
+                y: { grid: { display: false }, ticks: { font: { size: 10 } } },
+                x: { grid: { display: false }, ticks: { font: { size: 10 } } }
+            }
+        };
+
+        async function fetchData() {
+            const icon = document.getElementById('refresh-icon');
+            icon.classList.add('fa-spin');
+
+            Papa.parse(SHEET_URL, {
+                download: true,
+                header: true,
+                dynamicTyping: true,
+                skipEmptyLines: true,
+                complete: function(results) {
+                    icon.classList.remove('fa-spin');
+                    processData(results.data);
+                },
+                error: function(err) {
+                    icon.classList.remove('fa-spin');
+                    document.getElementById('error-modal').classList.remove('hidden');
+                    console.error(err);
+                }
+            });
+        }
+
+        function processData(data) {
+            if (!data || data.length === 0) return;
+
+            const sortedData = [...data].reverse();
+            const latest = sortedData.slice(0, 50);
+
+            const avgEff = data.reduce((acc, curr) => acc + (curr.conversion_efficiency_pct || 0), 0) / data.length;
+            const avgPower = data.reduce((acc, curr) => acc + (curr.output_power_w || 0), 0) / data.length;
+            const avgDefect = data.reduce((acc, curr) => acc + (curr.defect_score || 0), 0) / data.length;
+            const defectCount = data.filter(d => d.defect_flag == 1).length;
+
+            document.getElementById('avg-efficiency').innerText = `${avgEff.toFixed(2)} %`;
+            document.getElementById('avg-power').innerText = `${Math.round(avgPower).toLocaleString()} W`;
+            document.getElementById('avg-defect').innerText = avgDefect.toFixed(2);
+            document.getElementById('defect-count').innerText = `${defectCount} 건`;
+            
+            const pulse = document.getElementById('defect-pulse');
+            if(defectCount > 0) pulse.classList.remove('hidden');
+            else pulse.classList.add('hidden');
+
+            document.getElementById('last-update').innerText = new Date().toLocaleTimeString();
+
+            const tableBody = document.getElementById('data-body');
+            tableBody.innerHTML = latest.map(row => `
+                <tr class="hover:bg-gray-50 transition">
+                    <td class="px-6 py-4 font-mono text-xs">${row.timestamp_월}/${row.timestamp_일} ${row.timestamp_시}:${row.timestamp_분}</td>
+                    <td class="px-6 py-4">
+                        <span class="font-bold text-gray-700">${row.factory_id}</span> / 
+                        <span class="text-gray-500">${row.line_id}</span>
+                    </td>
+                    <td class="px-6 py-4 ${row.conversion_efficiency_pct < 90 ? 'text-red-500 font-bold' : 'text-gray-600'}">
+                        ${(row.conversion_efficiency_pct || 0).toFixed(1)}%
+                    </td>
+                    <td class="px-6 py-4">${Math.round(row.output_power_w || 0).toLocaleString()}</td>
+                    <td class="px-6 py-4 font-mono">${(row.insulation_resistance_mohm || 0).toFixed(1)}</td>
+                    <td class="px-6 py-4">
+                        <span class="px-2 py-1 rounded-full text-xs font-bold ${row.defect_flag == 1 ? 'bg-red-100 text-red-600' : 'bg-green-100 text-green-600'}">
+                            ${row.process_status || (row.defect_flag == 1 ? 'FAIL' : 'OK')}
+                        </span>
+                    </td>
+                </tr>
+            `).join('');
+
+            updateCharts(data);
+        }
+
+        function updateCharts(data) {
+            const recent = data.slice(-15);
+            const labels = recent.map(d => `${d.equipment_id.split('_').pop()}`);
+            const igbtTemps = recent.map(d => d.igbt_temp_c);
+            const inductorTemps = recent.map(d => d.inductor_temp_c);
+
+            if (charts.temp) {
+                charts.temp.data.labels = labels;
+                charts.temp.data.datasets[0].data = igbtTemps;
+                charts.temp.data.datasets[1].data = inductorTemps;
+                charts.temp.update();
+            } else {
+                const ctx = document.getElementById('tempChart').getContext('2d');
+                charts.temp = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [
+                            { label: 'IGBT', data: igbtTemps, backgroundColor: '#3b82f6', borderRadius: 4 },
+                            { label: 'Inductor', data: inductorTemps, backgroundColor: '#93c5fd', borderRadius: 4 }
+                        ]
+                    },
+                    options: chartOptions
+                });
+            }
+
+            const powerData = recent.map(d => d.output_power_w);
+            const timeLabels = recent.map(d => `${d.timestamp_시}:${d.timestamp_분}`);
+
+            if (charts.power) {
+                charts.power.data.labels = timeLabels;
+                charts.power.data.datasets[0].data = powerData;
+                charts.power.update();
+            } else {
+                const ctx = document.getElementById('powerTrendChart').getContext('2d');
+                charts.power = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: timeLabels,
+                        datasets: [{
+                            label: 'Power (W)',
+                            data: powerData,
+                            borderColor: '#10b981',
+                            backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                            fill: true,
+                            tension: 0.4,
+                            pointRadius: 2
+                        }]
+                    },
+                    options: chartOptions
+                });
+            }
+        }
+
+        window.onload = () => {
+            fetchData();
+            setInterval(fetchData, 30000);
+        };
+    </script>
+</body>
+</html>
